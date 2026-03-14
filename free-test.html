@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Capsule — Mental Health Screening</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="free-test.css">
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>🧘 Capsule Mental Health Screening</h1>
+    <p>Answer honestly to gain personalized insights and guidance. Your responses are completely private.</p>
+  </header>
+
+  <div id="question-container" class="question-card">
+    <div id="progress-container">
+      <div id="progress-bar"></div>
+      <span id="progress-text">0 / 15</span>
+    </div>
+    <h2 id="question-text">Question will appear here</h2>
+    <div id="options" class="options-container">
+      <!-- Options buttons dynamically generated -->
+    </div>
+    <button id="next-btn" class="cta-btn">Next ➜</button>
+  </div>
+
+  <div id="result-container" class="question-card" style="display:none;">
+    <h2>📝 Your Mental Health Summary</h2>
+    <p id="result-text"></p>
+    <p id="advice-text"></p>
+    <button class="cta-btn" onclick="restartScreening()">Restart Screening</button>
+  </div>
+</div>
+
+<script src="free-test.js"></script>
+</body>
+</html>

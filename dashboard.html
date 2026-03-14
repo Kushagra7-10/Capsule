@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Focus Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; min-height: 100%; background: #000; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      color: #e0e0e0;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    #bgCanvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100vw; height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .container {
+      position: relative;
+      z-index: 2;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 48px 48px 80px;
+    }
+
+    /* HEADER */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 56px;
+    }
+    .header-left h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 2.6rem;
+      font-weight: 400;
+      color: #f0f0f0;
+      line-height: 1;
+    }
+    .header-left h1 em { font-style: italic; color: #888; }
+    .header-left .subtitle {
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(200,200,200,0.3);
+      margin-top: 6px;
+    }
+    .back-btn {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.13);
+      color: rgba(200,200,200,0.6);
+      padding: 11px 28px;
+      border-radius: 50px;
+      font-size: 0.76rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+      font-family: 'DM Sans', sans-serif;
+      transition: all 0.3s ease;
+      backdrop-filter: blur(10px);
+    }
+    .back-btn:hover {
+      background: rgba(255,255,255,0.11);
+      border-color: rgba(255,255,255,0.22);
+      color: rgba(220,220,220,0.85);
+      transform: translateY(-2px);
+    }
+
+    /* GLASS CARD */
+    .glass-card {
+      background: rgba(255,255,255,0.04);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 20px;
+      padding: 28px 30px;
+      transition: all 0.3s ease;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 8px 32px rgba(0,0,0,0.4);
+    }
+    .glass-card:hover {
+      background: rgba(255,255,255,0.06);
+      border-color: rgba(255,255,255,0.13);
+      transform: translateY(-3px);
+    }
+
+    /* STAT CARDS */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+    .stat-card .label {
+      font-size: 0.66rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(180,180,180,0.35);
+      margin-bottom: 12px;
+    }
+    .stat-card .value {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 2.6rem;
+      font-weight: 300;
+      color: #e8e8e8;
+      line-height: 1;
+    }
+    .stat-card .unit {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.78rem;
+      color: rgba(180,180,180,0.38);
+      margin-left: 5px;
+    }
+
+    /* EMPTY STATE */
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: rgba(180,180,180,0.25);
+      font-size: 0.85rem;
+      letter-spacing: 0.1em;
+    }
+    .empty-state .icon {
+      font-size: 2.5rem;
+      margin-bottom: 16px;
+      opacity: 0.3;
+    }
+
+    /* CHART */
+    .chart-card { margin-bottom: 28px; padding: 36px 36px 28px; }
+    .card-title {
+      font-size: 0.66rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(180,180,180,0.35);
+      margin-bottom: 24px;
+    }
+    .chart-card canvas { width: 100% !important; height: 260px !important; }
+
+    /* CALENDAR */
+    .calendar-card { padding: 36px; margin-bottom: 28px; }
+    .calendar-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .month-title {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 1.6rem;
+      font-weight: 400;
+      color: #e0e0e0;
+      margin-top: 6px;
+    }
+    .streak-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .streak-pill {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 50px;
+      padding: 7px 16px;
+      font-size: 0.74rem;
+      color: rgba(200,200,200,0.5);
+      letter-spacing: 0.05em;
+    }
+    .streak-pill span { color: #d0d0d0; font-weight: 500; }
+
+    .day-names {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .day-name-label {
+      text-align: center;
+      font-size: 0.6rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(180,180,180,0.25);
+      padding: 4px 0;
+    }
+    .calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+    }
+    .day-box {
+      aspect-ratio: 1;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.06);
+      position: relative;
+      transition: all 0.2s ease;
+      cursor: default;
+    }
+    .day-box:hover { background: rgba(255,255,255,0.07); transform: scale(1.05); }
+    .day-box .dn {
+      position: absolute;
+      bottom: 7px; right: 9px;
+      font-size: 0.7rem;
+      color: rgba(200,200,200,0.3);
+    }
+    .day-box.empty { background: transparent; border-color: transparent; pointer-events: none; }
+    .day-box.active {
+      background: rgba(224,80,80,0.1);
+      border-color: rgba(224,80,80,0.25);
+      box-shadow: inset 0 1px 0 rgba(224,80,80,0.1), 0 4px 16px rgba(224,80,80,0.07);
+    }
+    .day-box.active .dn { color: rgba(224,140,140,0.75); }
+    .day-box.active::after {
+      content: '';
+      position: absolute;
+      top: 8px; left: 50%;
+      transform: translateX(-50%);
+      width: 4px; height: 4px;
+      border-radius: 50%;
+      background: rgba(224,100,100,0.55);
+    }
+    .day-box.today { border-color: rgba(255,255,255,0.22); background: rgba(255,255,255,0.06); }
+    .day-box.today .dn { color: rgba(220,220,220,0.7); }
+
+    /* LOG TABLE */
+    .log-card { padding: 36px; }
+    .log-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    .log-table th {
+      font-size: 0.62rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(180,180,180,0.28);
+      text-align: left;
+      padding: 0 0 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .log-table td {
+      padding: 12px 0;
+      font-size: 0.82rem;
+      color: rgba(200,200,200,0.55);
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+    .log-table td:first-child { font-family: 'Cormorant Garamond', serif; font-size: 1rem; color: rgba(220,220,220,0.65); }
+    .log-table tr:last-child td { border-bottom: none; }
+
+    .section-divider { width: 100%; height: 1px; background: rgba(255,255,255,0.05); margin: 0 0 28px; }
+
+    /* Fade in */
+    .fade-in { opacity: 0; transform: translateY(14px); animation: fadeUp 0.55s ease forwards; }
+    @keyframes fadeUp { to { opacity: 1; transform: translateY(0); } }
+    .fade-in:nth-child(1) { animation-delay: 0.05s; }
+    .fade-in:nth-child(2) { animation-delay: 0.12s; }
+    .fade-in:nth-child(3) { animation-delay: 0.19s; }
+
+    @media (max-width: 700px) {
+      .stats-grid { grid-template-columns: 1fr; }
+      .container { padding: 28px 20px 60px; }
+      header { flex-direction: column; gap: 16px; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+
+<div class="container">
+
+  <!-- HEADER -->
+  <header>
+    <div class="header-left">
+      <h1>Focus <em>Dashboard</em></h1>
+      <div class="subtitle">Meditation · Sessions · Streaks</div>
+    </div>
+    <button class="back-btn" onclick="goBack()">← Back</button>
+  </header>
+
+  <!-- STAT CARDS -->
+  <div class="stats-grid">
+    <div class="glass-card stat-card fade-in">
+      <div class="label">Total Focus Time</div>
+      <div class="value" id="totalTime">—</div>
+    </div>
+    <div class="glass-card stat-card fade-in">
+      <div class="label">Total Sessions</div>
+      <div class="value" id="totalSessions">—</div>
+    </div>
+    <div class="glass-card stat-card fade-in">
+      <div class="label">Average Session</div>
+      <div class="value" id="avgSession">—</div>
+    </div>
+  </div>
+
+  <div class="section-divider"></div>
+
+  <!-- CHART (last 14 days) -->
+  <div class="glass-card chart-card">
+    <div class="card-title">Daily Focus — Last 14 Days (minutes)</div>
+    <canvas id="focusChart"></canvas>
+  </div>
+
+  <div class="section-divider"></div>
+
+  <!-- CALENDAR -->
+  <div class="glass-card calendar-card">
+    <div class="calendar-header">
+      <div>
+        <div class="card-title" style="margin-bottom:6px">Monthly Calendar</div>
+        <div class="month-title" id="monthTitle"></div>
+      </div>
+      <div class="streak-row">
+        <div class="streak-pill">🔥 Current Streak: <span id="currentStreak">0</span> days</div>
+        <div class="streak-pill">🏆 Longest Streak: <span id="longestStreak">0</span> days</div>
+      </div>
+    </div>
+    <div class="day-names">
+      <div class="day-name-label">Sun</div><div class="day-name-label">Mon</div>
+      <div class="day-name-label">Tue</div><div class="day-name-label">Wed</div>
+      <div class="day-name-label">Thu</div><div class="day-name-label">Fri</div>
+      <div class="day-name-label">Sat</div>
+    </div>
+    <div class="calendar-grid" id="calendarGrid"></div>
+  </div>
+
+  <div class="section-divider"></div>
+
+  <!-- SESSION LOG -->
+  <div class="glass-card log-card">
+    <div class="card-title">Session Log — All Time</div>
+    <div id="logContent"></div>
+  </div>
+
+</div>
+
+<script>
+/* ===============================
+   SAFE LOCAL STORAGE LOAD
+================================= */
+
+function getMeditationData() {
+  try {
+    const raw = localStorage.getItem('meditationSessions');
+    if (!raw) return {};
+    return JSON.parse(raw);
+  } catch (err) {
+    console.error("Storage parse error:", err);
+    return {};
+  }
+}
+
+const stored = getMeditationData();
+console.log("Stored Data:", stored); // DEBUG
+
+const allDates = Object.keys(stored).sort();
+
+/* ===============================
+   STATS CALCULATION
+================================= */
+
+let totalMins = 0;
+let totalSess = 0;
+
+Object.values(stored).forEach(d => {
+  const minutes =
+    d.minutes ??
+    (d.totalTime ? d.totalTime / 60 : 0);
+
+  const sessions =
+    d.sessions ??
+    d.count ??
+    0;
+
+  totalMins += Number(minutes);
+  totalSess += Number(sessions);
+});
+
+const avgMins = totalSess > 0 ? totalMins / totalSess : 0;
+
+const totalTimeEl = document.getElementById('totalTime');
+const totalSessionsEl = document.getElementById('totalSessions');
+const avgSessionEl = document.getElementById('avgSession');
+
+if (totalSess === 0) {
+  totalTimeEl.innerHTML = `<span style="font-size:1.4rem;color:rgba(180,180,180,0.2)">No sessions yet</span>`;
+  totalSessionsEl.innerHTML = `<span style="font-size:1.4rem;color:rgba(180,180,180,0.2)">—</span>`;
+  avgSessionEl.innerHTML = `<span style="font-size:1.4rem;color:rgba(180,180,180,0.2)">—</span>`;
+} else {
+  totalTimeEl.innerHTML = `${Math.round(totalMins)}<span class="unit">min</span>`;
+  totalSessionsEl.textContent = totalSess;
+  avgSessionEl.innerHTML = `${Math.round(avgMins)}<span class="unit">min</span>`;
+}
+
+/* ===============================
+   LAST 14 DAYS CHART
+================================= */
+
+const chartLabels = [];
+const chartData = [];
+
+for (let i = 13; i >= 0; i--) {
+  const d = new Date();
+  d.setDate(d.getDate() - i);
+  const key = d.toISOString().slice(0, 10);
+
+  const label = d.toLocaleDateString('default', {
+    month: 'short',
+    day: 'numeric'
+  });
+
+  chartLabels.push(label);
+
+  if (stored[key]) {
+    const mins =
+      stored[key].minutes ??
+      (stored[key].totalTime ? stored[key].totalTime / 60 : 0);
+
+    chartData.push(Math.round(mins));
+  } else {
+    chartData.push(0);
+  }
+}
+
+if (typeof Chart !== "undefined") {
+  const chartCtx = document.getElementById('focusChart').getContext('2d');
+
+  new Chart(chartCtx, {
+    type: 'line',
+    data: {
+      labels: chartLabels,
+      datasets: [{
+        data: chartData,
+        borderColor: 'rgba(200,200,200,0.5)',
+        borderWidth: 1.5,
+        tension: 0.4,
+        fill: false
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: { color: 'rgba(200,200,200,0.4)' },
+          grid: { color: 'rgba(255,255,255,0.05)' }
+        },
+        x: {
+          ticks: { color: 'rgba(200,200,200,0.4)' },
+          grid: { display: false }
+        }
+      }
+    }
+  });
+}
+
+/* ===============================
+   CALENDAR
+================================= */
+
+const now = new Date();
+const year = now.getFullYear();
+const month = now.getMonth();
+const today = now.getDate();
+
+document.getElementById('monthTitle').textContent =
+  now.toLocaleString('default', { month: 'long', year: 'numeric' });
+
+const meditatedThisMonth = new Set();
+
+Object.keys(stored).forEach(key => {
+  const [y, m, d] = key.split('-').map(Number);
+  if (y === year && m === month + 1) {
+    meditatedThisMonth.add(d);
+  }
+});
+
+const grid = document.getElementById('calendarGrid');
+const firstDay = new Date(year, month, 1).getDay();
+const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+for (let i = 0; i < firstDay; i++) {
+  const e = document.createElement('div');
+  e.className = 'day-box empty';
+  grid.appendChild(e);
+}
+
+for (let d = 1; d <= daysInMonth; d++) {
+  const box = document.createElement('div');
+  let cls = 'day-box';
+
+  if (meditatedThisMonth.has(d)) cls += ' active';
+  if (d === today) cls += ' today';
+
+  box.className = cls;
+  box.innerHTML = `<span class="dn">${d}</span>`;
+  grid.appendChild(box);
+}
+
+/* ===============================
+   SESSION LOG
+================================= */
+
+const logContent = document.getElementById('logContent');
+
+if (allDates.length === 0) {
+  logContent.innerHTML = `
+    <div class="empty-state">
+      <div class="icon">⏱</div>
+      No sessions recorded yet.
+    </div>`;
+} else {
+  const rows = allDates.slice().reverse().map(key => {
+    const d = stored[key];
+
+    const sessions = d.sessions ?? d.count ?? 0;
+    const mins =
+      d.minutes ??
+      (d.totalTime ? d.totalTime / 60 : 0);
+
+    const label = new Date(key).toLocaleDateString('default', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
+
+    return `
+      <tr>
+        <td>${label}</td>
+        <td>${sessions} session${sessions !== 1 ? 's' : ''}</td>
+        <td>${Math.round(mins)} min</td>
+      </tr>
+    `;
+  }).join('');
+
+  logContent.innerHTML = `
+    <table class="log-table">
+      <thead>
+        <tr><th>Date</th><th>Sessions</th><th>Duration</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+/* ===============================
+   NAVIGATION
+================================= */
+
+function goBack() {
+  window.location.href = "/meditation-stopwatch.html";
+}
+</script>
+</body>
+</html>

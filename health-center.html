@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Meditate — Stopwatch</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,400&family=DM+Sans:wght@300;400&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      color: #e0e0e0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      position: relative;
+    }
+
+    /* Canvas background - fills entire screen */
+    #bgCanvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100vw; height: 100vh;
+      z-index: 0;
+    }
+
+    /* Page layout */
+    .page {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 80px;
+      width: 100%;
+      max-width: 1100px;
+      padding: 0 60px;
+    }
+
+    /* Watch column */
+    .watch-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      flex-shrink: 0;
+    }
+
+    /* The watch is built entirely from ONE SVG — no extra divs to misalign */
+    .watch-svg-wrap {
+      width: 380px;
+      height: 380px;
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    /* The main SVG fills the wrapper exactly */
+    #watchSVG {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Digital time sits dead-center in wrapper via absolute */
+    .time-overlay {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      /* shift up by ~18% so it sits above hand pivot */
+      padding-bottom: 22%;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .time-main {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 2.1rem;
+      font-weight: 400;
+      letter-spacing: 0.04em;
+      color: #fff;
+      text-shadow: 0 0 20px rgba(255,255,255,0.2);
+    }
+    .time-main .red { color: #e05050; }
+
+
+
+    /* Buttons */
+    .btn-row { display: flex; gap: 16px; }
+
+    .glass-btn {
+      cursor: pointer;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.76rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      border-radius: 50px;
+      padding: 13px 42px;
+      border: none;
+      transition: all 0.25s ease;
+      backdrop-filter: blur(12px);
+    }
+    .btn-start {
+      background: rgba(255,255,255,0.09);
+      color: rgba(255,255,255,0.8);
+      border: 1px solid rgba(255,255,255,0.17);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.1), 0 4px 20px rgba(0,0,0,0.6);
+    }
+    .btn-start:hover { background: rgba(255,255,255,0.14); transform: translateY(-1px); }
+    .btn-start.active {
+      background: rgba(224,80,80,0.13);
+      border-color: rgba(224,80,80,0.3);
+      color: #e07070;
+    }
+    .btn-reset {
+      background: rgba(255,255,255,0.04);
+      color: rgba(255,255,255,0.3);
+      border: 1px solid rgba(255,255,255,0.09);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 4px 14px rgba(0,0,0,0.5);
+    }
+    .btn-reset:hover { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.55); transform: translateY(-1px); }
+
+    /* Info column */
+    .info {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      max-width: 340px;
+      flex-shrink: 0;
+    }
+    .pill {
+      display: inline-block;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: rgba(200,200,200,0.6);
+      font-size: 0.7rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      padding: 6px 16px;
+      border-radius: 50px;
+      width: fit-content;
+    }
+    .info h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 2.9rem;
+      font-weight: 400;
+      line-height: 1.15;
+      color: #f0f0f0;
+    }
+    .info h1 em { font-style: italic; color: #aaa; }
+    .divider { width: 36px; height: 1px; background: rgba(255,255,255,0.13); }
+    .info p {
+      font-size: 0.87rem;
+      color: rgba(150,150,150,0.7);
+      line-height: 1.8;
+      font-weight: 300;
+    }
+    .stats { display: flex; gap: 32px; }
+    .stat { display: flex; flex-direction: column; gap: 4px; }
+    .stat-n { font-family: 'Cormorant Garamond', serif; font-size: 2rem; font-weight: 300; color: #ccc; }
+    .stat-l { font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(150,150,150,0.38); }
+    .hint { font-size: 0.75rem; color: rgba(150,150,150,0.33); letter-spacing: 0.06em; display: flex; align-items: center; gap: 8px; }
+
+    /* Dashboard button */
+    .bottom-cta { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); z-index: 5; }
+    .btn-dashboard {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: rgba(190,190,190,0.55);
+      padding: 12px 38px;
+      border-radius: 50px;
+      font-size: 0.76rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+      font-family: 'DM Sans', sans-serif;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: all 0.3s ease;
+      backdrop-filter: blur(10px);
+    }
+    .btn-dashboard:hover {
+      background: rgba(255,255,255,0.1);
+      border-color: rgba(255,255,255,0.2);
+      color: rgba(220,220,220,0.8);
+      transform: translateY(-2px);
+    }
+    .btn-dashboard svg { transition: transform 0.3s; }
+    .btn-dashboard:hover svg { transform: translateX(4px); }
+  </style>
+</head>
+<body>
+    
+
+<!-- Smoky animated black canvas background -->
+<canvas id="bgCanvas"></canvas>
+
+<div class="page">
+
+  <!-- WATCH + BUTTONS -->
+  <div class="watch-col">
+    <div class="watch-svg-wrap" id="watchWrap" onclick="toggleTimer()">
+
+      <!--
+        viewBox="0 0 400 400"
+        EVERYTHING is drawn relative to center = (200, 200)
+        Face radius = 172 (leaves 14px each side for bezel inside 400px)
+        Bezel outer = 200 (full radius)
+        Hand pivot = (200, 200) — the true geometric center
+        Numbers ring at r=138 from center
+        Sub-dial center at (200, 260) — below center
+        Second hand tip goes to (200, 55) = 145px up from center
+        Second hand tail goes to (200, 230) = 30px down from center
+      -->
+      <svg id="watchSVG" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <!-- Bezel gradient for metallic look -->
+          <radialGradient id="faceGrad" cx="40%" cy="34%" r="60%">
+            <stop offset="0%"   stop-color="#242424"/>
+            <stop offset="55%"  stop-color="#141414"/>
+            <stop offset="100%" stop-color="#0a0a0a"/>
+          </radialGradient>
+          <radialGradient id="subFaceGrad" cx="50%" cy="40%" r="60%">
+            <stop offset="0%"   stop-color="#1c1c1c"/>
+            <stop offset="100%" stop-color="#0e0e0e"/>
+          </radialGradient>
+          <!-- Glass shimmer -->
+          <radialGradient id="glassGrad" cx="36%" cy="26%" r="55%">
+            <stop offset="0%"   stop-color="rgba(255,255,255,0.10)"/>
+            <stop offset="40%"  stop-color="rgba(255,255,255,0.03)"/>
+            <stop offset="100%" stop-color="rgba(255,255,255,0.00)"/>
+          </radialGradient>
+          <linearGradient id="glassLinear" x1="0%" y1="0%" x2="60%" y2="80%">
+            <stop offset="0%"   stop-color="rgba(255,255,255,0.06)"/>
+            <stop offset="50%"  stop-color="rgba(255,255,255,0.00)"/>
+            <stop offset="100%" stop-color="rgba(255,255,255,0.015)"/>
+          </linearGradient>
+          <clipPath id="faceClip">
+            <circle cx="200" cy="200" r="172"/>
+          </clipPath>
+        </defs>
+
+        <!-- ░░ BEZEL (conic look via multiple arc segments) ░░ -->
+        <circle cx="200" cy="200" r="200" fill="#222"/>
+        <!-- Lighter segment highlights to simulate brushed metal -->
+        <path d="M200,200 L200,0 A200,200 0 0,1 341,59 Z" fill="#3a3a3a" opacity="0.6"/>
+        <path d="M200,200 L341,59 A200,200 0 0,1 400,200 Z" fill="#191919" opacity="0.8"/>
+        <path d="M200,200 L400,200 A200,200 0 0,1 341,341 Z" fill="#303030" opacity="0.6"/>
+        <path d="M200,200 L341,341 A200,200 0 0,1 200,400 Z" fill="#161616" opacity="0.8"/>
+        <path d="M200,200 L200,400 A200,200 0 0,1 59,341 Z" fill="#2e2e2e" opacity="0.6"/>
+        <path d="M200,200 L59,341 A200,200 0 0,1 0,200 Z" fill="#181818" opacity="0.8"/>
+        <path d="M200,200 L0,200 A200,200 0 0,1 59,59 Z" fill="#323232" opacity="0.6"/>
+        <path d="M200,200 L59,59 A200,200 0 0,1 200,0 Z" fill="#141414" opacity="0.8"/>
+        <!-- Outer bezel ring overlay for depth -->
+        <circle cx="200" cy="200" r="200" fill="none" stroke="#444" stroke-width="1" opacity="0.5"/>
+        <circle cx="200" cy="200" r="198" fill="none" stroke="#111" stroke-width="2"/>
+
+        <!-- ░░ INNER RIM (dark ring between bezel and face) ░░ -->
+        <circle cx="200" cy="200" r="176" fill="#0b0b0b"/>
+
+        <!-- ░░ WATCH FACE ░░ -->
+        <circle cx="200" cy="200" r="172" fill="url(#faceGrad)"/>
+
+        <!-- All face content clipped to face circle -->
+        <g clip-path="url(#faceClip)">
+
+          <!-- TICK MARKS: drawn from center outward, all at r=172 edge -->
+          <g id="ticksG"></g>
+
+          <!-- NUMBERS at r=138 from center (200,200) -->
+          <g id="numsG"></g>
+
+          <!-- SUB-DIAL at (200, 265) -->
+          <circle cx="200" cy="265" r="46" fill="url(#subFaceGrad)" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>
+          <g id="subTicksG"></g>
+          <g id="subNumsG"></g>
+          <!-- Sub hand -->
+          <line id="subHand" x1="200" y1="265" x2="200" y2="228" stroke="#cccccc" stroke-width="1.4" stroke-linecap="round"/>
+          <circle cx="200" cy="265" r="3" fill="#bbb"/>
+
+          <!-- SECOND HAND (pivot at center 200,200) -->
+          <!-- Tip: 145px above center = y: 200-145 = 55 -->
+          <!-- Tail: 30px below center = y: 200+30 = 230 -->
+          <line id="secHand" x1="200" y1="200" x2="200" y2="55"  stroke="#e05050" stroke-width="2"   stroke-linecap="round"/>
+          <line id="secTail" x1="200" y1="200" x2="200" y2="230" stroke="#e05050" stroke-width="3.5" stroke-linecap="round"/>
+
+          <!-- CENTER JEWEL at (200,200) -->
+          <circle cx="200" cy="200" r="8"   fill="#151515" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+          <circle cx="200" cy="200" r="4.5" fill="#e05050"/>
+          <circle cx="200" cy="200" r="2"   fill="#ff9090"/>
+
+          <!-- GLASS OVERLAY -->
+          <circle cx="200" cy="200" r="172" fill="url(#glassGrad)"/>
+          <circle cx="200" cy="200" r="172" fill="url(#glassLinear)"/>
+          <!-- Top specular highlight arc -->
+          <ellipse cx="175" cy="128" rx="52" ry="22" fill="rgba(255,255,255,0.07)" filter="url(#blur)"/>
+        </g>
+
+        <defs>
+          <filter id="blur"><feGaussianBlur stdDeviation="6"/></filter>
+        </defs>
+
+        <!-- Bezel shadow ring (inner) -->
+        <circle cx="200" cy="200" r="172" fill="none" stroke="rgba(0,0,0,0.6)" stroke-width="3"/>
+      </svg>
+
+      <!-- Digital time overlay — absolutely centered, shifted up -->
+      <div class="time-overlay">
+        <div class="time-main">
+          <span id="dispMin">00</span>:<span class="red" id="dispSec">00</span>.<span class="red" id="dispCs">00</span>
+        </div>
+      </div>
+
+    </div><!-- /watch-svg-wrap -->
+
+    <div class="btn-row">
+      <button class="glass-btn btn-start" id="startBtn" onclick="toggleTimer()">Start</button>
+      <button class="glass-btn btn-reset" onclick="resetTimer()">Reset</button>
+    </div>
+  </div>
+
+  <!-- INFO -->
+  <div class="info">
+    <span class="pill">Meditation Timer</span>
+    <h1>Sit still.<br>Let <em>time</em> breathe.</h1>
+    <div class="divider"></div>
+    <p>Tap the watch to begin your session. The second hand will guide your breath — let it be your only anchor. One tick at a time.</p>
+    <div class="stats">
+      <div class="stat">
+        <span class="stat-n" id="sessStat">0</span>
+        <span class="stat-l">Sessions</span>
+      </div>
+      <div class="stat">
+        <span class="stat-n" id="bestStat">--:--</span>
+        <span class="stat-l">Longest</span>
+      </div>
+    </div>
+    <div class="hint" id="hintText">● Click the watch face to start</div>
+  </div>
+
+</div>
+
+<div class="bottom-cta">
+    <a href="http://localhost:5000/dashboard.html">
+  <button class="btn-dashboard" onclick="window.location.href='dashboard.html'">
+    Dashboard
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12h14M12 5l7 7-7 7"/>
+    </svg>
+  </button>
+  </a>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════
+   BREATHING BACKGROUND (Canvas)
+   
+   IDLE:   static near-black, barely any movement
+   RUNNING: one large central orb expands & contracts
+            exactly like a human breath cycle —
+            ~4s inhale (expand + brighten),
+            ~2s hold at peak,
+            ~4s exhale (contract + dim),
+            ~2s hold at bottom.
+            Total cycle ≈ 12s (5 breaths/min — calm meditation pace)
+═══════════════════════════════════════════════ */
+const bgCanvas = document.getElementById('bgCanvas');
+const bgCtx    = bgCanvas.getContext('2d');
+let isBreathing = false;   // toggled by timer start/stop
+
+function resizeBg() {
+  bgCanvas.width  = window.innerWidth;
+  bgCanvas.height = window.innerHeight;
+}
+resizeBg();
+window.addEventListener('resize', resizeBg);
+
+// Human breath easing:
+// inhale = ease-in-out, hold at top, exhale = ease-in-out, hold at bottom
+// We model this as a custom periodic function over a 12s cycle
+function breathValue(t) {
+  // t in seconds, cycle = 12s
+  const cycle = 12;
+  const phase = (t % cycle) / cycle; // 0..1
+
+  // 0.00–0.33: inhale (ease in-out)
+  // 0.33–0.42: hold at top
+  // 0.42–0.75: exhale (ease in-out)
+  // 0.75–1.00: hold at bottom
+  if (phase < 0.33) {
+    // inhale: 0→1 with ease-in-out
+    const p = phase / 0.33;
+    return p < 0.5 ? 2*p*p : -1+(4-2*p)*p;
+  } else if (phase < 0.42) {
+    return 1; // hold inhale
+  } else if (phase < 0.75) {
+    // exhale: 1→0 with ease-in-out
+    const p = (phase - 0.42) / 0.33;
+    const ease = p < 0.5 ? 2*p*p : -1+(4-2*p)*p;
+    return 1 - ease;
+  } else {
+    return 0; // hold exhale
+  }
+}
+
+// Transition: smoothly blend between idle and breathing
+let breathTransition = 0;   // 0 = idle, 1 = fully breathing
+let breathStartTime  = null;
+const TRANSITION_DURATION = 2000; // 2s fade in/out
+
+function drawBg(ts) {
+  const W = bgCanvas.width, H = bgCanvas.height;
+  const cx = W * 0.5, cy = H * 0.5;
+  const tSec = ts / 1000;
+
+  // Update transition
+  if (isBreathing && breathTransition < 1) {
+    if (!breathStartTime) breathStartTime = ts;
+    breathTransition = Math.min(1, (ts - breathStartTime) / TRANSITION_DURATION);
+  } else if (!isBreathing && breathTransition > 0) {
+    if (!breathStartTime) breathStartTime = ts;
+    breathTransition = Math.max(0, 1 - (ts - breathStartTime) / TRANSITION_DURATION);
+  }
+
+  // Black base
+  bgCtx.fillStyle = '#000';
+  bgCtx.fillRect(0, 0, W, H);
+
+  // ── IDLE LAYER: very dim static dark orbs, always visible ──
+  const idleOrbs = [
+    { fx: 0.15, fy: 0.2,  r: 0.55 },
+    { fx: 0.85, fy: 0.8,  r: 0.48 },
+    { fx: 0.7,  fy: 0.15, r: 0.40 },
+  ];
+  idleOrbs.forEach(o => {
+    const ox = o.fx * W + Math.sin(tSec * 0.06 + o.fx * 10) * 18;
+    const oy = o.fy * H + Math.cos(tSec * 0.05 + o.fy * 10) * 14;
+    const r  = o.r * Math.max(W, H);
+    const idleAlpha = (1 - breathTransition) * 0.55 + 0.08;
+    const g = bgCtx.createRadialGradient(ox, oy, 0, ox, oy, r);
+    g.addColorStop(0,   `rgba(28,28,28,${idleAlpha})`);
+    g.addColorStop(0.5, `rgba(18,18,18,${idleAlpha * 0.4})`);
+    g.addColorStop(1,   'rgba(0,0,0,0)');
+    bgCtx.fillStyle = g;
+    bgCtx.beginPath();
+    bgCtx.arc(ox, oy, r, 0, Math.PI * 2);
+    bgCtx.fill();
+  });
+
+  // ── BREATHING LAYER: single centered orb that inhales/exhales ──
+  if (breathTransition > 0) {
+    const bv = breathValue(tSec);   // 0 = exhaled, 1 = inhaled
+
+    // Orb radius: breathes from 25% to 65% of screen diagonal
+    const diagMax = Math.sqrt(W*W + H*H);
+    const minR = diagMax * 0.22;
+    const maxR = diagMax * 0.62;
+    const orbR = minR + (maxR - minR) * bv;
+
+    // Brightness: exhale = very dark #111, inhale = #2a2a2a
+    const bright = Math.round(10 + 22 * bv);
+    const alpha  = (0.55 + 0.40 * bv) * breathTransition;
+
+    // Slight vertical drift: rises slightly on inhale (chest rises)
+    const driftY = cy + 30 - bv * 60;
+
+    const g = bgCtx.createRadialGradient(cx, driftY, 0, cx, driftY, orbR);
+    g.addColorStop(0,    `rgba(${bright},${bright},${bright},${alpha})`);
+    g.addColorStop(0.45, `rgba(${Math.round(bright*0.5)},${Math.round(bright*0.5)},${Math.round(bright*0.5)},${alpha * 0.5})`);
+    g.addColorStop(0.75, `rgba(8,8,8,${alpha * 0.15})`);
+    g.addColorStop(1,    'rgba(0,0,0,0)');
+
+    bgCtx.fillStyle = g;
+    bgCtx.beginPath();
+    bgCtx.arc(cx, driftY, orbR, 0, Math.PI * 2);
+    bgCtx.fill();
+
+    // Secondary smaller orb offset for organic feel
+    const s2r  = orbR * 0.55;
+    const s2x  = cx + W * 0.12 * Math.sin(tSec * 0.08);
+    const s2y  = driftY + H * 0.08 * Math.cos(tSec * 0.07);
+    const s2a  = alpha * 0.35;
+    const s2b  = Math.round(bright * 0.7);
+    const g2   = bgCtx.createRadialGradient(s2x, s2y, 0, s2x, s2y, s2r);
+    g2.addColorStop(0,   `rgba(${s2b},${s2b},${s2b},${s2a})`);
+    g2.addColorStop(0.6, `rgba(${s2b},${s2b},${s2b},${s2a * 0.3})`);
+    g2.addColorStop(1,   'rgba(0,0,0,0)');
+    bgCtx.fillStyle = g2;
+    bgCtx.beginPath();
+    bgCtx.arc(s2x, s2y, s2r, 0, Math.PI * 2);
+    bgCtx.fill();
+  }
+
+  requestAnimationFrame(drawBg);
+}
+
+requestAnimationFrame(drawBg);
+
+
+/* ═══════════════════════════════════════════════
+   BUILD WATCH TICK MARKS & NUMBERS
+   viewBox center = (200, 200), face radius = 172
+═══════════════════════════════════════════════ */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const CX = 200, CY = 200;   // exact center of viewBox
+const SCX = 200, SCY = 265; // sub-dial center
+const FACE_R = 172;
+
+// Main ticks
+const ticksG = document.getElementById('ticksG');
+for (let i = 0; i < 60; i++) {
+  const isMaj = i % 5 === 0;
+  const angle = (i / 60) * 2 * Math.PI - Math.PI / 2;
+  const rOut  = FACE_R - 2;
+  const rIn   = isMaj ? FACE_R - 18 : FACE_R - 9;
+  const l = document.createElementNS(SVG_NS, 'line');
+  l.setAttribute('x1', CX + Math.cos(angle) * rOut);
+  l.setAttribute('y1', CY + Math.sin(angle) * rOut);
+  l.setAttribute('x2', CX + Math.cos(angle) * rIn);
+  l.setAttribute('y2', CY + Math.sin(angle) * rIn);
+  l.setAttribute('stroke', isMaj ? 'rgba(255,255,255,0.62)' : 'rgba(255,255,255,0.18)');
+  l.setAttribute('stroke-width', isMaj ? '2.5' : '1.1');
+  l.setAttribute('stroke-linecap', 'round');
+  ticksG.appendChild(l);
+}
+
+// Main numbers at r=138
+const numsG = document.getElementById('numsG');
+for (let i = 1; i <= 12; i++) {
+  const val   = i * 5;
+  const angle = (i / 12) * 2 * Math.PI - Math.PI / 2;
+  const R     = 138;
+  const txt   = document.createElementNS(SVG_NS, 'text');
+  txt.setAttribute('x', CX + Math.cos(angle) * R);
+  txt.setAttribute('y', CY + Math.sin(angle) * R);
+  txt.setAttribute('text-anchor', 'middle');
+  txt.setAttribute('dominant-baseline', 'central');
+  txt.setAttribute('fill', 'rgba(255,255,255,0.48)');
+  txt.setAttribute('font-size', '15');
+  txt.setAttribute('font-family', 'DM Sans, sans-serif');
+  txt.textContent = val === 60 ? '60' : val;
+  numsG.appendChild(txt);
+}
+
+// Sub-dial ticks (30 divisions)
+const subTicksG = document.getElementById('subTicksG');
+const SR = 42;
+for (let i = 0; i < 30; i++) {
+  const isMaj = i % 5 === 0;
+  const angle = (i / 30) * 2 * Math.PI - Math.PI / 2;
+  const rI = SR - (isMaj ? 10 : 5);
+  const l = document.createElementNS(SVG_NS, 'line');
+  l.setAttribute('x1', SCX + Math.cos(angle) * SR);
+  l.setAttribute('y1', SCY + Math.sin(angle) * SR);
+  l.setAttribute('x2', SCX + Math.cos(angle) * rI);
+  l.setAttribute('y2', SCY + Math.sin(angle) * rI);
+  l.setAttribute('stroke', isMaj ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.13)');
+  l.setAttribute('stroke-width', isMaj ? '1.5' : '0.8');
+  subTicksG.appendChild(l);
+}
+
+// Sub-dial numbers
+const subNumsG = document.getElementById('subNumsG');
+[[0,30],[5,5],[10,10],[15,15],[20,20],[25,25]].forEach(([pos, label]) => {
+  const angle = (pos / 30) * 2 * Math.PI - Math.PI / 2;
+  const txt = document.createElementNS(SVG_NS, 'text');
+  txt.setAttribute('x', SCX + Math.cos(angle) * 28);
+  txt.setAttribute('y', SCY + Math.sin(angle) * 28);
+  txt.setAttribute('text-anchor', 'middle');
+  txt.setAttribute('dominant-baseline', 'central');
+  txt.setAttribute('fill', 'rgba(255,255,255,0.28)');
+  txt.setAttribute('font-size', '8');
+  txt.setAttribute('font-family', 'DM Sans, sans-serif');
+  txt.textContent = label;
+  subNumsG.appendChild(txt);
+});
+
+
+/* ═══════════════════════════════════════════════
+   TIMER LOGIC
+═══════════════════════════════════════════════ */
+let running = false, startTime = 0, elapsed = 0, raf;
+let sessions = 0, bestMs = 0;
+
+const secHand    = document.getElementById('secHand');
+const secTail    = document.getElementById('secTail');
+const subHand    = document.getElementById('subHand');
+const dispMin    = document.getElementById('dispMin');
+const dispSec    = document.getElementById('dispSec');
+const dispCs     = document.getElementById('dispCs');
+const watchWrap  = document.getElementById('watchWrap');
+
+const hintText   = document.getElementById('hintText');
+const startBtn   = document.getElementById('startBtn');
+const sessStat   = document.getElementById('sessStat');
+const bestStat   = document.getElementById('bestStat');
+
+function pad(n) { return String(Math.floor(n)).padStart(2, '0'); }
+
+// Rotate a hand line around the center (CX, CY)
+// angleDeg: 0 = 12 o'clock, goes clockwise
+function rotateSecHand(deg) {
+  const rad  = (deg - 90) * Math.PI / 180;
+  const len  = 145;  // tip distance from center
+  const tail = 30;   // tail distance from center
+  secHand.setAttribute('x1', CX);
+  secHand.setAttribute('y1', CY);
+  secHand.setAttribute('x2', CX + Math.cos(rad) * len);
+  secHand.setAttribute('y2', CY + Math.sin(rad) * len);
+  secTail.setAttribute('x1', CX);
+  secTail.setAttribute('y1', CY);
+  secTail.setAttribute('x2', CX - Math.cos(rad) * tail);
+  secTail.setAttribute('y2', CY - Math.sin(rad) * tail);
+}
+
+function rotateSubHand(deg) {
+  const rad = (deg - 90) * Math.PI / 180;
+  const len = 34;
+  subHand.setAttribute('x1', SCX);
+  subHand.setAttribute('y1', SCY);
+  subHand.setAttribute('x2', SCX + Math.cos(rad) * len);
+  subHand.setAttribute('y2', SCY + Math.sin(rad) * len);
+}
+
+function tick() {
+  elapsed = Date.now() - startTime;
+  const totalSec = elapsed / 1000;
+  const sec = totalSec % 60;
+  const min = Math.floor(totalSec / 60);
+  const cs  = (elapsed % 1000) / 10;
+
+  dispMin.textContent = pad(min);
+  dispSec.textContent = pad(sec);
+  dispCs.textContent  = pad(cs);
+
+  rotateSecHand(sec * 6);
+  rotateSubHand(((min % 30) + sec / 60) / 30 * 360);
+
+  raf = requestAnimationFrame(tick);
+}
+
+function toggleTimer() {
+  if (!running) {
+    startTime = Date.now() - elapsed;
+    running = true;
+    // Start breathing background
+    isBreathing = true;
+    breathTransition = 0;
+    breathStartTime  = null;
+    watchWrap.classList.add('running');
+    startBtn.textContent = 'Stop';
+    startBtn.classList.add('active');
+    hintText.innerHTML = '● Tap to pause';
+    hintText.style.color = 'rgba(224,80,80,0.42)';
+    raf = requestAnimationFrame(tick);
+  } else {
+    running = false;
+    cancelAnimationFrame(raf);
+    // Stop breathing — fade back to static
+    isBreathing = false;
+    breathStartTime = null;
+    watchWrap.classList.remove('running');
+    startBtn.textContent = 'Start';
+    startBtn.classList.remove('active');
+    hintText.innerHTML = '● Click the watch face to resume';
+    hintText.style.color = 'rgba(150,150,150,0.33)';
+    if (elapsed >= 5000) {
+      sessions++;
+      sessStat.textContent = sessions;
+      if (elapsed > bestMs) {
+        bestMs = elapsed;
+        bestStat.textContent = `${pad(elapsed / 60000)}:${pad((elapsed % 60000) / 1000)}`;
+      }
+      // Save session to localStorage keyed by today's date
+      const dateKey = new Date().toISOString().slice(0, 10); // "YYYY-MM-DD"
+      const stored  = JSON.parse(localStorage.getItem('meditationSessions') || '{}');
+      if (!stored[dateKey]) stored[dateKey] = { minutes: 0, sessions: 0 };
+      stored[dateKey].minutes  += Math.round(elapsed / 60000 * 10) / 10;
+      stored[dateKey].sessions += 1;
+      localStorage.setItem('meditationSessions', JSON.stringify(stored));
+    }
+  }
+}
+
+function resetTimer() {
+  running = false;
+  cancelAnimationFrame(raf);
+  elapsed = 0;
+  // Stop breathing
+  isBreathing = false;
+  breathStartTime = null;
+  watchWrap.classList.remove('running');
+  startBtn.textContent = 'Start';
+  startBtn.classList.remove('active');
+  hintText.innerHTML = '● Click the watch face to start';
+  hintText.style.color = 'rgba(150,150,150,0.33)';
+  dispMin.textContent = dispSec.textContent = dispCs.textContent = '00';
+  rotateSecHand(0);
+  rotateSubHand(0);
+}
+
+rotateSecHand(0);
+rotateSubHand(0);
+</script>
+</body>
+</html>
